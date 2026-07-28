@@ -41,6 +41,67 @@ FOOTER_MARKER = "## Related notes (Obsidian)"
 
 #: Keys / tag prefixes that identify the block as vault metadata rather than real content.
 _OBSIDIAN_KEY = re.compile(r"(?m)^\s*(project|type|authorship)\s*:")
+#: Keys the stamper OWNS and may remove. Anything else in the block is the
+#: repo's own and is preserved — see the "key-selective" note below.
+_OBSIDIAN_KEYS = frozenset({"project", "type", "status", "authorship"})
+#: Tag families the stamper mirrors into `tags`. Other tags are the author's.
+_OBSIDIAN_TAG_PREFIXES = ("project/", "type/", "authorship/")
+_KEY_RE = re.compile(r"^([A-Za-z0-9_.\-]+)[ \t]*:")
+
+# Key-selective since 2026-07-28: add_properties.py MERGES its keys into an
+# existing frontmatter block (it fills in only what's missing), so a stamped
+# block legitimately holds vault keys AND repo-owned keys. Dropping the whole
+# block on sight of a `project:` marker silently destroyed the latter — in
+# options-signal-engine it ate `last_reviewed:`/`review_period_days:` doc
+# review-cadence governance out of two docs, invisibly.
+
+
+def _entries(lines):
+    """Group block lines into (key, [lines]) top-level entries.
+
+    A top-level entry starts at column 0 with `key:`; indented lines and `- `
+    list items belong to the entry above them.
+    """
+    out, key, buf = [], None, []
+    for line in lines:
+        m = _KEY_RE.match(line)
+        if m and not line[:1].isspace():
+            if key is not None or buf:
+                out.append((key, buf))
+            key, buf = m.group(1), [line]
+        else:
+            buf.append(line)
+    if key is not None or buf:
+        out.append((key, buf))
+    return out
+
+
+def _is_obsidian_tag(value: str) -> bool:
+    return value.strip().strip("'\"").startswith(_OBSIDIAN_TAG_PREFIXES)
+
+
+def _filter_tags(lines):
+    """Drop the vault's mirrored tags, keep the author's. [] => drop the key."""
+    head = lines[0]
+
+    # Inline flow list:  tags: [a, b]
+    m = re.match(r"^tags[ \t]*:[ \t]*\[(.*)\][ \t]*$", head)
+    if m:
+        items = [t for t in (x.strip() for x in m.group(1).split(",")) if t]
+        kept = [t for t in items if not _is_obsidian_tag(t)]
+        return ["tags: [" + ", ".join(kept) + "]"] if kept else []
+
+    # Scalar:  tags: type/doc
+    m = re.match(r"^tags[ \t]*:[ \t]*(\S.*)$", head)
+    if m:
+        return [] if _is_obsidian_tag(m.group(1)) else lines
+
+    # Block list:  tags:\n- a\n- b
+    kept = [
+        ln for ln in lines[1:]
+        if not (re.match(r"^[ \t]*-[ \t]*", ln) and _is_obsidian_tag(re.sub(r"^[ \t]*-[ \t]*", "", ln)))
+    ]
+    return [head] + kept if any(ln.strip() for ln in kept) else []
 
 
 def strip_frontmatter(text: str) -> str:
@@ -56,8 +117,24 @@ def strip_frontmatter(text: str) -> str:
     if not is_obsidian:
         return text  # some other, legitimate frontmatter — leave it alone
     rest = text[m.end():]
-    # The stamper writes "---\n" + "\n" + body; drop the one blank separator line.
-    return re.sub(r"^\r?\n", "", rest, count=1)
+
+    kept = []
+    for key, lines in _entries(block.split("\n")):
+        if key in _OBSIDIAN_KEYS:
+            continue
+        if key == "tags":
+            lines = _filter_tags(lines)
+            if not lines:
+                continue
+        kept.extend(lines)
+    while kept and not kept[-1].strip():
+        kept.pop()
+
+    if not kept:
+        # Nothing but vault metadata — drop the block. The stamper writes
+        # "---\n" + "\n" + body; drop the one blank separator line.
+        return re.sub(r"^\r?\n", "", rest, count=1)
+    return "---\n" + "\n".join(kept) + "\n---\n" + rest
 
 
 def strip_footer(text: str) -> str:
