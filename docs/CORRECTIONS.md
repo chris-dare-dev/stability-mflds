@@ -2237,6 +2237,97 @@ without Base Components*, [arXiv:alg-geom/9511016] (J. Math. Sci. 86, 1997); S. 
 arXiv:1907.06739 §11. Package: `scripts/e16_m1_orbit.py`; the §19/§24 machinery as the
 certification layer.
 
+### 25.1 The certification primitive, measured (E16-M3 feasibility, 2026-07-28)
+
+E16-M3 opened on the conclusion above — *the bottleneck is the certification primitive, not search
+breadth* — with the chosen route being a **cheaper existence certificate**. One candidate was
+derived and measured. It is **sound and REFUTED on cost**, and measuring it corrected two things
+recorded in §25 itself.
+
+**The candidate (derived, not transcribed).** `certified_bundle` needs only the boolean “is `I_v`
+nonempty?”. For `e ≥ 2` the interval transports by `cor-highermus`, `I_v = {t > 0 : t + 1 ∈
+I_{π(v)}}`, so `I_v ≠ ∅ ⟺ I_{π(v)} ∩ (1, ∞) ≠ ∅`. When nonempty, `I_{π(v)}` is an **open interval
+containing `m₀ = 1/2`** (Gorodentsev: an exceptional bundle on a del Pezzo is `μ_{−K}`-stable), so
+`lo < 1/2 < 1` and the tail test collapses to a membership test:
+
+> `I_v` nonempty  ⟺  `hi > 1`  ⟺  `1 ∈ I_{π(v)}`  ⟺  `is_stable_exceptional(r, π(c₁), F₁ @ m = 1)`
+
+— one DLP evaluation in place of the `O(r³)` candidate enumeration plus rank induction. **The
+equivalence holds:** 63/63 agreement with `stability_interval(…).empty` on every potentially
+exceptional `F₃` twist class of rank 2–14, and it independently reproduces `v₁₀₇`'s EMPTY verdict.
+
+**Why it loses.** On `v₁₀₇` the candidate costs **295.9 s** against production's **34.0 s** — **8.7×
+slower on the target character**. `stability_interval` is *not* uniformly `O(r³)`: it early-exits at
+`stability_interval.py` (the `is_stable_exceptional` test at the anticanonical `m₀`) and returns
+EMPTY immediately. The candidate moved that single DLP call from `m₀ = 1/2` to `m = 1`, where it is
+far more expensive. It optimized the branch that was already fast.
+
+**Correction 1 — cost splits by VERDICT, not by rank.** Measured over the first 114 of the 501 twist
+classes in rank order — **165 of the 501, ranks 2–102, 4.06 h of compute** (the run stopped on its
+enforced wall budget, not on completion):
+
+| | n | mean | max |
+|---|---|---|---|
+| interval EMPTY (refuted) | 43 | **12.75 s** | 196.8 s |
+| interval nonempty (bundle) | 122 | **115.28 s** | 623.0 s |
+
+The ~9× gap is the real structure, but note the EMPTY branch is *not* uniformly cheap: its mean rose
+3.45 s → 5.28 s → 12.75 s as the sweep climbed from rank 71 to rank 102, so the refutation advantage
+is a narrowing ratio, not a constant.
+
+Rank alone is not the driver either: at rank 107, `(107,(0,6))` costs 5.2 s under the candidate while
+`v₁₀₇` costs 295.9 s — a 56× spread at equal rank. On the passing classes the cost is a clean power
+law, `t ≈ 5.48·10⁻⁵ · r^3.44` seconds (least squares on 116 classes of rank ≥ 10, **R² = 0.965**),
+independently corroborated by a direct ceiling ladder on the family `c₁ = ((r−2)/2, r−1)` and
+`((r+2)/2, 1)`:
+
+| rank | 20 | 30 | 40 | 50 | 60 | 70 |
+|---|---|---|---|---|---|---|
+| `stability_interval` | 3.8 / 4.9 s | 16.9 / 22.6 s | 32.1 / 48.7 s | 89.4 / 145.1 s | 185.2 / 252.2 s | 226.0 / 334.6 s |
+
+**The decisive figure.** The 501 classes run from rank 2 to **rank 300**, with **median rank 149**
+(§25's 148 for its survivor subset, independently). Applying the fit to that true rank profile,
+certifying the whole set costs **≈ 1.51·10⁶ s ≈ 419 h ≈ 17.5 days** single-threaded — of which the
+165 measured classes are 3.7 h and the 336 unmeasured ones are 17.3 days. The certified-path search
+is infeasible by a wide margin, now on a fitted curve rather than a single extrapolated point.
+
+**Correction 2 — the time-weighted battery-first saving is ≈4 %, not ≈29 %.** §25 measured a
+**0.289 class-count** pruning rate, observed it was flat in rank, and concluded “the time-weighted
+saving is the same ≈29 %”. That inference does not hold, because the pruned classes are also the
+**cheap** ones. Over the 165 measured classes, `ρ_gen = 1` accounts for **548 s of 14,612 s = 3.8 %**
+of wall time — a **1.04×** speed-up, not 1.4×. The flat-in-rank observation was correct; the step
+from class-count to time-weight was not.
+
+**The reason, and the sharpest finding: `ρ_gen = 1 ⟺ interval EMPTY`.** Over all 165 twist classes
+measured, the contingency table is perfectly diagonal — 43 classes with `ρ_gen = 1` and EMPTY, 122
+with `ρ_gen ≥ 2` and nonempty, **zero off-diagonal**. The cheap battery and the expensive primitive
+are the same obstruction expressed twice, which is why *no reordering of them can help*: every
+character `ρ_gen` refutes is one the interval would also have refuted cheaply.
+
+**`v₁₀₇` is precisely where that correlation breaks.** It has `ρ_gen = 2` (§21) and an EMPTY interval
+(re-measured here at 34.0 s) — the one known off-diagonal entry, and it is itself one of the 501
+classes, at rank 107, just past where the budget stopped. The empirical law is therefore *not* a
+theorem, and `v₁₀₇` sits exactly at its divergence. That is a structural restatement of why this
+character is the hard case, and it makes the unmeasured 336 classes a search for further off-diagonal
+entries — additional `v₁₀₇`-like candidates — rather than a mere timing run. **No second off-diagonal
+class exists below rank 103**; beyond that the question is open, and the 17.5-day figure is what
+answering it exhaustively would cost.
+
+**Consequence for E16-M3.** The certified-path search is not rescuable by a cheaper *pre-filter*: the
+cheap arms are exhausted, since both tested arms fire on the identical class set. The live options
+are unchanged in kind but now measured rather than extrapolated — attack the endpoint search itself
+(the `O(r³)` candidate enumeration), bound the search rank, or adopt an explicitly uncertified
+`positive` scope with realization deferred. Recorded as a **negative result**: the candidate
+certificate is correct mathematics and the wrong optimization.
+
+*Method:* the twist classes were re-derived by replaying the positive-mode walk of
+`scripts/e16_m1_orbit.py`, which exhausts at **28,993 collections** yielding **501 twist classes** of
+rank ≥ 2 — both figures reproducing §25 exactly, and `v₁₀₇` is itself one of the 501. Each class was
+then timed under `generic_prioritary_index` and `stability_interval` in rank order under an enforced
+wall budget; `ρ_gen` costs ~0.02 ms per class throughout, so every figure above attributes essentially
+all wall time to the interval. Classes beyond the measured range are covered by the fitted curve, not
+by measurement, and are labelled as such.
+
 ## 26. Adversarial E15/E16 audit ledger (2026-07-21)
 
 **Scope and standard.** This was a fresh hostile review of commits `93fc88a..4c0a0c1`. The paper was
