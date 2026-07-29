@@ -13,6 +13,11 @@ venv/
 # --- transient test / review artifacts -------------------------------------
 *junit*.xml
 
+# Run artifact of scripts/e16_m3_census.py: a resumable timing checkpoint, not
+# source.  Its findings live in docs/CORRECTIONS.md Sec. 25.1, which is where
+# this repo keeps sweep ledgers (cf. the E15-M2 / E15-M3 ledgers).
+/scripts/e16_m3_census.json
+
 # --- generated figures -----------------------------------------------------
 # Build output, not source.  Rebuild with:  python examples/demo.py --figures
 /figures/
