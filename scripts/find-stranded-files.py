@@ -114,6 +114,59 @@ def scan_stranded(repo, depth=DEFAULT_DEPTH) -> list[dict]:
     return hits
 
 
+def staged_files(repo) -> list[str]:
+    """Paths with staged content changes -- exactly what this commit would record."""
+    out = (git(repo, "diff", "--cached", "--name-only", "--diff-filter=ACM").stdout or "")
+    return [p for p in out.splitlines() if p.strip()]
+
+
+def staged_blob(repo, path) -> str | None:
+    r = git(repo, "rev-parse", f":{path}")
+    return (r.stdout or "").strip() if r.returncode == 0 else None
+
+
+def history_blobs(repo, path, depth) -> list[tuple[str, str]]:
+    """[(commit, blob)] for the last `depth` revisions of `path`, newest first.
+
+    One `git log --raw` call rather than a rev-parse per commit -- this runs in a
+    pre-commit hook, where process spawns dominate the cost on Windows.
+    """
+    r = git(repo, "log", f"-{depth}", "--format=commit %H", "--raw", "--no-abbrev",
+            "--no-renames", "--", path)
+    pairs, commit = [], None
+    for line in (r.stdout or "").splitlines():
+        if line.startswith("commit "):
+            commit = line.split()[1]
+        elif line.startswith(":") and commit:
+            fields = line.split()
+            if len(fields) >= 4:
+                pairs.append((commit, fields[3]))  # post-image blob
+    return pairs
+
+
+def scan_stranded_staged(repo, depth=DEFAULT_DEPTH) -> list[dict]:
+    """Staged content byte-identical to an EARLIER revision of the same file.
+
+    Blob-hash comparison is exact here, and needs no `git diff`: the index already
+    holds post-clean-filter content (filters run on `git add`), and so does every
+    committed blob. Both sides are therefore in the same representation -- the
+    filter caveat that forces `git diff` in the working-tree scan does not apply.
+    """
+    hits = []
+    for path in staged_files(repo):
+        blob = staged_blob(repo, path)
+        if blob is None:
+            continue
+        for distance, (commit, old) in enumerate(history_blobs(repo, path, depth)):
+            if distance == 0:
+                continue  # HEAD's own version; staged content already differs from it
+            if old == blob:
+                desc = git(repo, "log", "-1", "--format=%h %ad %s", "--date=short", commit).stdout.strip()
+                hits.append({"path": path, "distance": distance, "commit": commit, "desc": desc})
+                break
+    return hits
+
+
 def scan_empty_reflogs(repo) -> list[dict]:
     """Reflog entries written with no message -- the `update-ref` signature."""
     raw = (git(repo, "rev-parse", "--git-dir").stdout or "").strip()
@@ -147,11 +200,36 @@ def scan_empty_reflogs(repo) -> list[dict]:
     return sorted(found, key=lambda e: e["when"])
 
 
+def _staged_mode(repos, depth) -> int:
+    """Pre-commit hook mode: staged content only, and SILENT when nothing is wrong.
+
+    Reflog history (PASS A) is deliberately not reported here -- it describes past
+    events, which is noise on every commit and would train people to ignore this.
+    """
+    hits = [(repo, h) for repo in repos for h in scan_stranded_staged(repo, depth)]
+    if not hits:
+        return 0
+    print("\npre-commit: staged content matches an OLDER revision of the same file.\n")
+    for _repo, h in hits:
+        print(f"  {h['path']}")
+        print(f"      -> identical to {h['desc']}  ({h['distance']} revision(s) back)")
+    print("\nCommitting this would silently revert those files. The usual cause is a")
+    print("branch ref moved with `git update-ref` while checked out: the ref advances")
+    print("but the working tree does not, so the stale content looks like a normal edit.")
+    print("\nIf you did not intend to revert them:")
+    print("    git restore --staged --worktree <file>   # take HEAD's version back\n")
+    print("If the revert IS intentional, the content is genuinely older and this is")
+    print("just telling you so -- override with: git commit --no-verify\n")
+    return 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Detect files stranded by a ref-only branch move.")
     ap.add_argument("repos", nargs="*", help="repositories to scan (default: this script's repo)")
     ap.add_argument("--depth", type=int, default=DEFAULT_DEPTH,
                     help=f"revisions of each file to check back through (default {DEFAULT_DEPTH})")
+    ap.add_argument("--staged", action="store_true",
+                    help="check STAGED content only, silent when clean (pre-commit hook mode)")
     args = ap.parse_args()
 
     candidates = args.repos or [pathlib.Path(__file__).resolve().parents[1]]
@@ -159,6 +237,9 @@ def main() -> int:
     if not repos:
         print("error: no git repository to scan", file=sys.stderr)
         return 2
+
+    if args.staged:
+        return _staged_mode(repos, args.depth)
 
     print("PASS A - empty-message reflog entries (the `update-ref` signature)")
     any_reflog = False

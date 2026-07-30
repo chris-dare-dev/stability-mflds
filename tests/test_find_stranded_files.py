@@ -174,6 +174,148 @@ class TestNoFalsePositives:
         assert fsf.scan_stranded(repo) == []
 
 
+class TestStagedMode:
+    """`--staged` is what .githooks/pre-commit runs. It inspects the INDEX, so it
+    catches exactly what the commit would record, and stays SILENT when clean --
+    a hook that prints on every commit trains people to ignore it."""
+
+    def test_staged_strand_is_detected(self, tmp_path):
+        repo, old, _ = _strand(tmp_path)
+        _git(repo, "add", "guarded.py")
+        hits = fsf.scan_stranded_staged(repo)
+        assert [h["path"] for h in hits] == ["guarded.py"]
+        assert hits[0]["commit"] == old
+
+    def test_a_fresh_strand_is_caught_without_any_git_add(self, tmp_path):
+        """`update-ref` leaves the INDEX stale as well as the working tree, so the
+        file reads as already-staged (`M ` in porcelain) and a bare `git commit`
+        would record the revert with no `git add` anywhere. The hook must catch
+        that, which is the whole reason it inspects the index."""
+        repo, _, _ = _strand(tmp_path)
+        assert _git(repo, "status", "--porcelain").stdout.startswith("M ")
+        assert [h["path"] for h in fsf.scan_stranded_staged(repo)] == ["guarded.py"]
+
+    def test_a_strand_confined_to_the_worktree_is_not_reported(self, tmp_path):
+        """Once the index is refreshed to HEAD (any `git reset`/`git add` cycle),
+        only the working tree is stale. A commit would record nothing bad, so
+        staged mode must stay quiet — the full scan is what surfaces this one."""
+        repo, _, _ = _strand(tmp_path)
+        _git(repo, "reset", "-q")  # index := HEAD, working tree untouched
+        assert fsf.scan_stranded_staged(repo) == []
+        assert [h["path"] for h in fsf.scan_stranded(repo)] == ["guarded.py"]
+
+    def test_a_genuine_staged_edit_is_not_flagged(self, tmp_path):
+        repo = _init(tmp_path, "genuine_staged")
+        _commit(repo, "f.py", "one\n", "a")
+        _commit(repo, "f.py", "two\n", "b")
+        (repo / "f.py").write_text("three\n", encoding="utf-8", newline="\n")
+        _git(repo, "add", "f.py")
+        assert fsf.scan_stranded_staged(repo) == []
+
+    def test_a_newly_added_file_is_not_flagged(self, tmp_path):
+        repo = _init(tmp_path, "added")
+        _commit(repo, "f.py", "one\n", "a")
+        (repo / "new.py").write_text("one\n", encoding="utf-8", newline="\n")
+        _git(repo, "add", "new.py")
+        assert fsf.scan_stranded_staged(repo) == []
+
+    def test_staged_mode_is_silent_and_zero_when_clean(self, tmp_path):
+        repo = _init(tmp_path, "silent")
+        _commit(repo, "f.py", "one\n", "a")
+        (repo / "f.py").write_text("two\n", encoding="utf-8", newline="\n")
+        _git(repo, "add", "f.py")
+        proc = subprocess.run(
+            [sys.executable, str(_SCRIPT), "--staged", str(repo)],
+            capture_output=True, encoding="utf-8", errors="replace",
+        )
+        assert proc.returncode == 0
+        assert proc.stdout.strip() == ""
+
+    def test_staged_mode_exits_1_and_names_the_file(self, tmp_path):
+        repo, _, _ = _strand(tmp_path)
+        _git(repo, "add", "guarded.py")
+        proc = subprocess.run(
+            [sys.executable, str(_SCRIPT), "--staged", str(repo)],
+            capture_output=True, encoding="utf-8", errors="replace",
+        )
+        assert proc.returncode == 1
+        assert "guarded.py" in proc.stdout
+        assert "--no-verify" in proc.stdout  # the documented deliberate override
+
+    def test_staged_blob_comparison_survives_a_clean_filter(self, tmp_path):
+        """The index holds POST-filter content, as does every committed blob, so
+        hash comparison is exact here. Guard against a future refactor comparing
+        raw worktree bytes, which would false-positive on every filtered file."""
+        repo = _init(tmp_path, "staged_filtered")
+        flt = repo / "strip.py"
+        flt.write_text(
+            "import sys\n"
+            "d = sys.stdin.buffer.read().decode('utf-8')\n"
+            "sys.stdout.buffer.write(d.replace('DROPME\\n', '').encode('utf-8'))\n",
+            encoding="utf-8", newline="\n",
+        )
+        (repo / ".gitattributes").write_text("doc.md filter=striptest\n", encoding="utf-8", newline="\n")
+        _git(repo, "config", "filter.striptest.clean", f'"{sys.executable}" "{flt}"')
+        _git(repo, "config", "filter.striptest.smudge", "cat")
+        _commit(repo, "doc.md", "DROPME\nv1\n", "a")
+        _commit(repo, "doc.md", "DROPME\nv2\n", "b")
+        # Stage a genuine new version, stamp included -> must NOT be flagged.
+        (repo / "doc.md").write_text("DROPME\nv3\n", encoding="utf-8", newline="\n")
+        _git(repo, "add", "doc.md")
+        assert fsf.scan_stranded_staged(repo) == []
+        # Now stage a revert to v1's content, stamp included -> MUST be flagged.
+        (repo / "doc.md").write_text("DROPME\nv1\n", encoding="utf-8", newline="\n")
+        _git(repo, "add", "doc.md")
+        assert [h["path"] for h in fsf.scan_stranded_staged(repo)] == ["doc.md"]
+
+
+class TestPreCommitHookIntegration:
+    """End-to-end: the hook must actually block a real `git commit`, and must not
+    get in the way of an ordinary one."""
+
+    def _repo_with_hook(self, tmp_path, name):
+        repo = _init(tmp_path, name)
+        hooks = repo / ".githooks"
+        hooks.mkdir()
+        (hooks / "pre-commit").write_bytes((_REPO / ".githooks" / "pre-commit").read_bytes())
+        scripts = repo / "scripts"
+        scripts.mkdir()
+        (scripts / "find-stranded-files.py").write_bytes(_SCRIPT.read_bytes())
+        _git(repo, "config", "core.hooksPath", ".githooks")
+        _git(repo, "add", ".githooks/pre-commit", "scripts/find-stranded-files.py")
+        _git(repo, "commit", "-q", "-m", "hook + script")
+        return repo
+
+    def test_hook_blocks_a_stranded_commit(self, tmp_path):
+        repo = self._repo_with_hook(tmp_path, "hookblock")
+        old = _commit(repo, "guarded.py", "PRE-FIX\n", "pre-fix")
+        new = _commit(repo, "guarded.py", "FIXED\n", "the fix")
+        _git(repo, "checkout", "-q", "-B", "master", old)
+        _git(repo, "update-ref", "refs/heads/master", new)
+        _git(repo, "add", "guarded.py")
+        proc = _git(repo, "commit", "-m", "would silently revert the fix", check=False)
+        assert proc.returncode != 0, "the hook let a stranded file through"
+        assert "guarded.py" in (proc.stdout + proc.stderr)
+
+    def test_hook_allows_an_ordinary_commit(self, tmp_path):
+        repo = self._repo_with_hook(tmp_path, "hookpass")
+        _commit(repo, "f.py", "one\n", "a")
+        (repo / "f.py").write_text("two\n", encoding="utf-8", newline="\n")
+        _git(repo, "add", "f.py")
+        proc = _git(repo, "commit", "-m", "ordinary edit", check=False)
+        assert proc.returncode == 0, f"hook wrongly blocked: {proc.stdout}{proc.stderr}"
+
+    def test_hook_override_still_works(self, tmp_path):
+        repo = self._repo_with_hook(tmp_path, "hookoverride")
+        old = _commit(repo, "guarded.py", "PRE-FIX\n", "pre-fix")
+        new = _commit(repo, "guarded.py", "FIXED\n", "the fix")
+        _git(repo, "checkout", "-q", "-B", "master", old)
+        _git(repo, "update-ref", "refs/heads/master", new)
+        _git(repo, "add", "guarded.py")
+        proc = _git(repo, "commit", "--no-verify", "-m", "deliberate", check=False)
+        assert proc.returncode == 0, "documented --no-verify override is broken"
+
+
 class TestScriptSurface:
 
     def test_script_exits_0_on_a_clean_repo(self, tmp_path):

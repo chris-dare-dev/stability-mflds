@@ -141,6 +141,35 @@ if git diff --cached --name-only -- 'tests/oracle/' | grep -q .; then
 	fi
 fi
 
+# Staged content that is byte-identical to an OLDER revision of the same file.
+#
+# Moving a checked-out branch with `git update-ref` advances the ref while leaving
+# the working tree and index untouched, so files differing between the two commits
+# keep their OLD content while HEAD claims the new one -- reported by `git status`
+# as an ordinary ` M`, indistinguishable from a hand edit.  Committing then silently
+# reverts them.  Observed 2026-07-24 in options-signal-engine, where it survived two
+# days and a full-suite run (which read the stale working copy, not the committed
+# tree) before a review caught it.  See scripts/find-stranded-files.py.
+#
+# Checks the INDEX, so it catches exactly what this commit would record.  Python is
+# a hard dependency of this repo's test suite, but if no interpreter is on PATH we
+# WARN rather than block -- a guard that bricks committing is worse than the defect
+# it prevents, and the warning keeps the gap visible.
+stranded_py=""
+for _cand in python3 python py; do
+	if command -v "$_cand" >/dev/null 2>&1; then
+		stranded_py=$_cand
+		break
+	fi
+done
+if [ -n "$stranded_py" ]; then
+	if ! "$stranded_py" scripts/find-stranded-files.py --staged --depth 8; then
+		exit 1
+	fi
+else
+	printf 'pre-commit: no python on PATH; skipped the stranded-file check.\n' >&2
+fi
+
 if [ -n "$violations" ]; then
 	printf '\npre-commit: refusing to commit working artifacts.\n\n'
 	printf '%s' "$violations"
