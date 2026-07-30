@@ -29,6 +29,7 @@ python examples/demo.py --figures   # write figures/*.{html,png}  (untracked bui
 # figure-review gallery (use `python` on Windows):
 python -m http.server 8765 --directory figures/mpl_review
 sh scripts/setup-clone.sh           # once per clone: hooks + the Obsidian strip filter
+python scripts/find-stranded-files.py   # any file left stale by a ref-only branch move? (exit 1 = yes)
 ```
 
 ## Module map
