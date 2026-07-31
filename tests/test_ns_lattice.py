@@ -158,3 +158,96 @@ print("STDLIB_ONLY_OK")
     r = subprocess.run([sys.executable, "-c", child], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert "STDLIB_ONLY_OK" in r.stdout
+
+
+# ---------------------------------------------------------------------------
+# `pairing` is the hottest primitive in the package, and it is a HOT-PATH
+# REWRITE: it accumulates in integer (num, den) with one gcd per term and a
+# single Fraction construction, instead of chaining Fraction multiply-adds.
+# The value must be identical -- exact rational arithmetic either way -- so
+# these pin it against an independent naive reference and cover the branches
+# the rewrite introduced (int vs Fraction inputs, the three zero-skips, and
+# per-term reduction to the running lcm rather than the product).
+# ---------------------------------------------------------------------------
+
+def _naive_pairing(lat, u, v):
+    """The pre-optimization formulation: a chain of Fraction multiply-adds."""
+    total = F(0)
+    for i in range(lat.rank):
+        ui = F(u[i])
+        for j in range(lat.rank):
+            total += ui * lat.gram[i][j] * F(v[j])
+    return total
+
+
+def _random_case(rng, rank):
+    g = [[0] * rank for _ in range(rank)]
+    for i in range(rank):
+        for j in range(i, rank):
+            g[i][j] = g[j][i] = rng.randint(-4, 4)     # symmetric, some zeros
+
+    def scalar():
+        roll = rng.random()
+        if roll < 0.15:
+            return 0                                   # exercise the zero-skips
+        if roll < 0.45:
+            return rng.randint(-6, 6)                  # int path of _parts
+        return F(rng.randint(-30, 30), rng.randint(1, 17))   # Fraction path
+    return (NSLattice(rank, tuple(tuple(r) for r in g)),
+            [scalar() for _ in range(rank)], [scalar() for _ in range(rank)])
+
+
+def test_pairing_matches_the_naive_reference():
+    # Deterministic seed: a failure here is reproducible, not flaky.
+    import random
+    rng = random.Random(20260731)
+    for rank in (1, 2, 3, 5):
+        for _ in range(200):
+            lat, u, v = _random_case(rng, rank)
+            got = lat.pairing(u, v)
+            assert got == _naive_pairing(lat, u, v), (lat.gram, u, v)
+            assert type(got) is F                      # exact, never int/float
+            assert lat.pairing(v, u) == got            # Gram symmetric => symmetric
+
+
+def test_pairing_zero_and_integrality_edges():
+    lat = NSLattice(2, ((0, 1), (1, -3)))              # F_3 Gram
+    assert lat.pairing((0, 0), (F(3, 7), 5)) == 0      # u == 0 short-circuits
+    assert lat.pairing((F(3, 7), 5), (0, 0)) == 0      # v == 0 short-circuits
+    assert type(lat.pairing((0, 0), (0, 0))) is F      # still a Fraction, not int 0
+    zero_gram = NSLattice(2, ((0, 0), (0, 0)))         # every gram entry skipped
+    assert zero_gram.pairing((F(1, 3), 2), (5, F(7, 9))) == 0
+    # int and Fraction spellings of the same vector must agree bit-for-bit.
+    assert lat.pairing((2, 3), (1, 4)) == lat.pairing((F(2), F(3)), (F(1), F(4)))
+    assert lat.self_pairing((1, 1)) == _naive_pairing(lat, (1, 1), (1, 1)) == -1
+
+
+def test_pairing_on_dense_high_rank_lattices():
+    # The accumulator is stressed by MANY terms with coprime denominators --
+    # a dense Gram at rank >> 2, far past the rank 1-2 this package uses.  This
+    # is where an accumulator bug that cancels at rank 2 would surface.
+    # (Note: this does NOT pin the per-term gcd reduction.  `pairing` returns a
+    # normalized Fraction, so the reduced and multiply-out forms are
+    # indistinguishable from the outside -- the reduction is a measured
+    # performance choice, not an observable one.)
+    import random
+    rng = random.Random(20260731)
+    for rank in (6, 12, 20):
+        g = [[0] * rank for _ in range(rank)]
+        for i in range(rank):
+            for j in range(i, rank):
+                g[i][j] = g[j][i] = rng.randint(1, 4)          # dense
+        lat = NSLattice(rank, tuple(tuple(r) for r in g))
+        u = [F(rng.randint(-50, 50), rng.randint(2, 97)) for _ in range(rank)]
+        v = [F(rng.randint(-50, 50), rng.randint(2, 97)) for _ in range(rank)]
+        got = lat.pairing(u, v)
+        assert got == _naive_pairing(lat, u, v)
+        assert type(got) is F
+
+
+def test_pairing_rejects_wrong_length_vectors():
+    lat = NSLattice(2, ((0, 1), (1, -3)))
+    with pytest.raises(ValueError):
+        lat.pairing((1,), (1, 2))
+    with pytest.raises(ValueError):
+        lat.pairing((1, 2), (1, 2, 3))
