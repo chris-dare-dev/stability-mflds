@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import lru_cache
+from math import gcd
 from typing import Sequence, Tuple, Union
 
 Number = Union[int, Fraction]
@@ -18,6 +19,18 @@ Number = Union[int, Fraction]
 
 def _Q(x: Number) -> Fraction:
     return x if isinstance(x, Fraction) else Fraction(x)
+
+
+def _parts(x: Number) -> Tuple[int, int]:
+    """``(numerator, denominator)`` of an exact scalar, allocating no ``Fraction``
+    in the two cases that matter (``int`` and ``Fraction``)."""
+    t = type(x)
+    if t is int:
+        return x, 1
+    if t is Fraction:
+        return x.numerator, x.denominator
+    f = _Q(x)
+    return f.numerator, f.denominator
 
 
 @dataclass(frozen=True)
@@ -51,20 +64,42 @@ class NSLattice:
         object.__setattr__(self, "gram", g)
 
     def pairing(self, u: Sequence[Number], v: Sequence[Number]) -> Fraction:
+        """``sum_ij u_i G_ij v_j``, exact.
+
+        Accumulated as an integer ``(num, den)`` pair with one ``gcd`` per term and
+        a SINGLE ``Fraction`` construction at the end, rather than a chain of
+        ``Fraction`` multiply-adds (each of which normalizes internally).  The
+        value is identical -- this is exact rational arithmetic either way -- but
+        this is the hottest primitive in the package: the ``DLP^{<r}`` rank
+        induction behind ``stability_interval`` reaches millions of calls, and
+        ``Fraction`` allocation dominated its profile.  Reducing per term (rather
+        than multiplying denominators out) keeps ``den`` at the running lcm, so
+        higher-rank lattices do not blow up.
+        """
         if len(u) != self.rank or len(v) != self.rank:
             raise ValueError("vector length must equal lattice rank")
-        total = Fraction(0)
         g = self.gram
+        num, den = 0, 1
         for i in range(self.rank):
-            ui = _Q(u[i])
+            ui = u[i]
             if not ui:
                 continue
+            un, ud = _parts(ui)
             row = g[i]
             for j in range(self.rank):
                 gij = row[j]
-                if gij:
-                    total += ui * gij * _Q(v[j])
-        return total
+                if not gij:
+                    continue
+                vj = v[j]
+                if not vj:
+                    continue
+                vn, vd = _parts(vj)
+                tn, td = un * gij * vn, ud * vd          # term = tn / td
+                c = gcd(den, td)
+                scale = td // c
+                num = num * scale + tn * (den // c)
+                den = den * scale
+        return Fraction(num, den)
 
     def self_pairing(self, u: Sequence[Number]) -> Fraction:
         return self.pairing(u, u)

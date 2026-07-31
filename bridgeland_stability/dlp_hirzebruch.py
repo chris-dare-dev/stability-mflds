@@ -106,6 +106,8 @@ from typing import Optional, Sequence, Tuple, Union
 from .exceptional_surface import SurfaceBundle, canonical_class
 from .varieties import Surface
 
+_HALF = Fraction(1, 2)
+
 __all__ = [
     "DLPEnvelope",
     "discriminant",
@@ -159,16 +161,43 @@ def discriminant(xi: SurfaceBundle, surface: Surface) -> Fraction:
     return Fraction(1, 2) * surface.lattice.self_pairing(nu) - Fraction(xi.ch2, xi.r)
 
 
+def _Q(x: Number) -> Fraction:
+    """Coerce to ``Fraction``, passing an existing one through untouched.
+
+    ``Fraction(x)`` on an already-``Fraction`` ``x`` still allocates; ``Fraction``
+    is immutable, so returning it directly is safe and identical in value.
+    """
+    return x if type(x) is Fraction else Fraction(x)
+
+
+@lru_cache(maxsize=None)
+def _dlp_geometry(surface: Surface) -> Tuple[object, Tuple[Fraction, ...],
+                                             Tuple[Fraction, ...], Fraction]:
+    """``(lattice, K, H, kappa)`` -- the per-surface constants of the envelope.
+
+    ``K``, ``H`` and ``kappa = -1/2 K.H`` (the half-width of ``V``'s strip) depend
+    only on the surface, but :func:`dlp_bundle` and :func:`hilbert_P` sit at the
+    bottom of the ``DLP^{<r}`` rank induction and were recomputing all three --
+    including a full ``Fraction`` lattice pairing for ``kappa`` -- on every call.
+    A single rank-40 ``stability_interval`` makes 1.36M ``dlp_bundle`` calls, so
+    this is hoisting a constant out of the hottest loop in the package.  Values
+    are unchanged bit-for-bit; ``Surface`` is a frozen dataclass, hence hashable.
+    """
+    lat = surface.lattice
+    K = canonical_class(surface)
+    H = tuple(_Q(x) for x in surface.H)
+    return lat, K, H, -_HALF * lat.pairing(K, H)
+
+
 def hilbert_P(nu: Sequence[Number], surface: Surface) -> Fraction:
     """``P(nu) = chi(O_X) + 1/2 (<nu,nu> - <nu, K_X>)`` (arXiv:1907.06739 Sec. 2.1).
 
     Reduces on ``P^2`` to :func:`bridgeland_stability.exceptional.P`, i.e.
     ``P(m) = (m^2 + 3m + 2)/2``.
     """
-    lat = surface.lattice
-    K = canonical_class(surface)
-    nu = tuple(Fraction(x) for x in nu)
-    return surface.chi_O + Fraction(1, 2) * (lat.self_pairing(nu) - lat.pairing(nu, K))
+    lat, K, _H, _kappa = _dlp_geometry(surface)
+    nu = tuple(_Q(x) for x in nu)
+    return surface.chi_O + _HALF * (lat.self_pairing(nu) - lat.pairing(nu, K))
 
 
 def exceptional_discriminant(r: int) -> Fraction:
@@ -352,11 +381,8 @@ def dlp_bundle(
     ``|(nu - nu_V).H| <= -1/2 K.H``, where the paper proves nothing.  See the module
     docstring for the three branches.
     """
-    lat = surface.lattice
-    K = canonical_class(surface)
-    H = tuple(Fraction(x) for x in surface.H)
-    kappa = -Fraction(1, 2) * lat.pairing(K, H)
-    nu = tuple(Fraction(x) for x in nu)
+    lat, _K, H, kappa = _dlp_geometry(surface)
+    nu = tuple(_Q(x) for x in nu)
     nuV = tuple(Fraction(c, r_V) for c in c1_V)
     w = tuple(x - y for x, y in zip(nu, nuV))
     wH = lat.pairing(w, H)

@@ -2325,6 +2325,19 @@ are unchanged in kind but now measured rather than extrapolated — attack the e
 `positive` scope with realization deferred. Recorded as a **negative result**: the candidate
 certificate is correct mathematics and the wrong optimization.
 
+**Every timing above predates the 2026-07-31 optimization and is superseded as an absolute cost;
+the structure is not.** Profiling a rank-40 passing class showed the bottleneck is *not* the `O(r³)`
+candidate enumeration this section originally pointed at (~10 %) but the `DLP^{<r}` induction —
+`dlp_bundle` at **79 %**, and under it `Fraction` allocation inside `NSLattice.pairing` (3.9 M calls
+for one interval). Two changes followed, both verified bit-for-bit identical on 3481 exact sampled
+values plus a 1200-case randomized `pairing` differential: the per-surface constants `K`, `H`,
+`κ = −½⟨K,H⟩` are hoisted out of `dlp_bundle` / `hilbert_P` (they were recomputed every call), and
+`pairing` accumulates in integer `(num, den)` with one `gcd` per term and a single `Fraction`
+construction. Like-for-like on the identical 65-class rank-≤40 workload from cold: **229.3 s → 108 s,
+2.12×** (the suite: 393 s → 221 s). So the full-set figure becomes **≈8.8 days** — still infeasible,
+because this is a constant factor and the `r^3.47` exponent is unchanged. The verdict split, the
+diagonal contingency table, and every conclusion in this section stand; only the seconds move.
+
 *Method:* the twist classes were re-derived by replaying the positive-mode walk of
 `scripts/e16_m1_orbit.py`, which exhausts at **28,993 collections** yielding **501 twist classes** of
 rank ≥ 2 — both figures reproducing §25 exactly, and `v₁₀₇` is itself one of the 501. Each class was
