@@ -270,11 +270,25 @@ class TestStagedMode:
 
 
 class TestPreCommitHookIntegration:
-    """End-to-end: the hook must actually block a real `git commit`, and must not
-    get in the way of an ordinary one."""
+    """End-to-end against the REAL .githooks/pre-commit driving a real `git
+    commit`. Covers both content-loss guards the hook carries -- the stranded-file
+    check this module's script implements, and the vault-frontmatter check the
+    hook implements inline -- because they are one artifact and share a fixture.
+
+    The hook must block what it guards and stay out of the way otherwise; a hook
+    that false-blocks gets uninstalled, which is the same as not having one."""
 
     def _repo_with_hook(self, tmp_path, name):
         repo = _init(tmp_path, name)
+        # Simulate a FRESH CLONE, which is the only state the vault-frontmatter
+        # guard protects: ``filter.obsidian-strip.clean`` is local git config that
+        # ``git clone`` does not carry, so the stamp survives ``git add``. This
+        # machine configures the filter GLOBALLY (~/.gitconfig plus
+        # ~/.config/git/attributes, which map README.md and friends), which would
+        # otherwise strip the stamp even inside a throwaway repo and make the guard
+        # untestable here. A repo-local pass-through overrides the global and pins
+        # these tests to the hook's behaviour rather than to ambient config.
+        _git(repo, "config", "filter.obsidian-strip.clean", "cat")
         hooks = repo / ".githooks"
         hooks.mkdir()
         (hooks / "pre-commit").write_bytes((_REPO / ".githooks" / "pre-commit").read_bytes())
@@ -304,6 +318,66 @@ class TestPreCommitHookIntegration:
         _git(repo, "add", "f.py")
         proc = _git(repo, "commit", "-m", "ordinary edit", check=False)
         assert proc.returncode == 0, f"hook wrongly blocked: {proc.stdout}{proc.stderr}"
+
+    # ---- the vault-frontmatter guard -------------------------------------- #
+    # README.md is in the hook's ALLOWED_ROOT_MD, so these exercise the
+    # frontmatter guard alone rather than tripping the working-artifact policy.
+
+    STAMP = "---\nproject: bridgeland_stability\ntype: doc\nauthorship: agent-generated\n---\n\n# R\n"
+
+    def test_hook_blocks_vault_frontmatter(self, tmp_path):
+        """Without the obsidian-strip filter -- local config a clone does not
+        carry -- the stamp reaches the staged blob and would enter history."""
+        repo = self._repo_with_hook(tmp_path, "fm_block")
+        (repo / "README.md").write_text(self.STAMP, encoding="utf-8", newline="\n")
+        _git(repo, "add", "README.md")
+        proc = _git(repo, "commit", "-m", "stamped readme", check=False)
+        assert proc.returncode != 0, "vault frontmatter was allowed into history"
+        assert "README.md" in (proc.stdout + proc.stderr)
+
+    def test_hook_allows_legitimate_frontmatter(self, tmp_path):
+        """The docs' own last_reviewed:/review_period_days: cadence block carries
+        no vault key and must pass. Blocking it would be the whole-block-dropping
+        bug (fixed in the filter at 492de7d) reintroduced in hook form."""
+        repo = self._repo_with_hook(tmp_path, "fm_allow")
+        (repo / "README.md").write_text(
+            "---\nlast_reviewed: 2026-05-13\nreview_period_days: 365\n---\n\n# R\n",
+            encoding="utf-8", newline="\n",
+        )
+        _git(repo, "add", "README.md")
+        proc = _git(repo, "commit", "-m", "governance frontmatter", check=False)
+        assert proc.returncode == 0, f"hook wrongly blocked: {proc.stdout}{proc.stderr}"
+
+    def test_status_only_stamp_is_caught(self, tmp_path):
+        """Pins the `status:` key added for parity with personal-website. The
+        stamper cannot actually emit this shape -- it writes `type:`
+        unconditionally -- so nothing else would notice if the key were dropped
+        from the guard's alternation."""
+        repo = self._repo_with_hook(tmp_path, "fm_status")
+        (repo / "README.md").write_text(
+            "---\nstatus: active\n---\n\n# R\n", encoding="utf-8", newline="\n"
+        )
+        _git(repo, "add", "README.md")
+        proc = _git(repo, "commit", "-m", "status-only stamp", check=False)
+        assert proc.returncode != 0
+        assert "README.md" in (proc.stdout + proc.stderr)
+
+    def test_guard_covers_tracked_files_not_just_staged_ones(self, tmp_path):
+        """The hook reads `git ls-files --cached`, not the diff, so a stamped file
+        that is already TRACKED keeps failing every commit until it is cleaned --
+        it does not sail through just because this commit did not touch it. That
+        is deliberate (see the hook's header): re-adding an unchanged file with
+        `git add -f` produces no diff, which a diff-based check would wave past."""
+        repo = self._repo_with_hook(tmp_path, "fm_tracked")
+        (repo / "README.md").write_text(self.STAMP, encoding="utf-8", newline="\n")
+        _git(repo, "add", "README.md")
+        _git(repo, "commit", "-q", "--no-verify", "-m", "stamp slipped in")
+        # An unrelated commit must still be refused while the stamp is tracked.
+        (repo / "unrelated.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
+        _git(repo, "add", "unrelated.py")
+        proc = _git(repo, "commit", "-m", "unrelated change", check=False)
+        assert proc.returncode != 0, "a tracked stamped file stopped being reported"
+        assert "README.md" in (proc.stdout + proc.stderr)
 
     def test_hook_override_still_works(self, tmp_path):
         repo = self._repo_with_hook(tmp_path, "hookoverride")
