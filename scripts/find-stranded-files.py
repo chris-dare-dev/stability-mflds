@@ -77,6 +77,24 @@ def is_repo(repo) -> bool:
     return git(repo, "rev-parse", "--git-dir").returncode == 0
 
 
+def default_repo() -> pathlib.Path | None:
+    """The repository containing this script, resolved by asking git rather than
+    by counting parent directories.
+
+    `parents[1]` is correct while this file sits at scripts/, but it silently
+    scans the wrong directory the moment the script moves -- and "wrong directory"
+    for this tool means a confident, permanent "nothing stranded". The sibling
+    copy in personal-website lives two levels down under .claude/scripts/, which
+    is what surfaced the fragility; both copies now resolve the same way.
+    """
+    here = pathlib.Path(__file__).resolve().parent
+    result = git(here, "rev-parse", "--show-toplevel")
+    if result.returncode != 0:
+        return None
+    top = (result.stdout or "").strip()
+    return pathlib.Path(top) if top else None
+
+
 def modified_files(repo) -> list[str]:
     """Tracked paths with modifications. Excludes untracked, renames and deletions."""
     out = []
@@ -232,8 +250,12 @@ def main() -> int:
                     help="check STAGED content only, silent when clean (pre-commit hook mode)")
     args = ap.parse_args()
 
-    candidates = args.repos or [pathlib.Path(__file__).resolve().parents[1]]
-    repos = [pathlib.Path(r) for r in candidates if is_repo(r)]
+    if args.repos:
+        candidates = [pathlib.Path(r) for r in args.repos]
+    else:
+        own = default_repo()
+        candidates = [own] if own else []
+    repos = [r for r in candidates if r is not None and is_repo(r)]
     if not repos:
         print("error: no git repository to scan", file=sys.stderr)
         return 2

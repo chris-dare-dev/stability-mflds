@@ -407,6 +407,12 @@ class TestScriptSurface:
         )
         assert proc.returncode == 2
 
+    def test_default_repo_resolves_this_repository(self):
+        """The no-argument path asks git for the toplevel rather than counting
+        parent directories. Regression guard: a wrong parent depth would scan the
+        wrong directory and report a confident, permanent 'nothing stranded'."""
+        assert fsf.default_repo() == _REPO
+
     def test_runs_against_this_repository(self):
         """Smoke: the default (no-argument) path works on a real, large repo."""
         proc = subprocess.run(
