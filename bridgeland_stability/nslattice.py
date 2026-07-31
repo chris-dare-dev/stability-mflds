@@ -79,10 +79,28 @@ class NSLattice:
         uses (it trades integer growth for a ``gcd``) and ~1.5x faster on a dense
         rank-24 lattice; it is not observable from outside, since the returned
         ``Fraction`` is normalized either way.
+
+        Rank 2 -- every Hirzebruch surface, hence the whole ``DLP^{<r}`` hot path
+        -- takes a closed-form branch: four terms over the common denominator
+        ``ud0 ud1 vd0 vd1``, one ``Fraction`` and no ``gcd`` loop at all.  With
+        entries bounded by the rank of the characters involved that denominator
+        stays tiny, and the value is the same rational either way.
         """
         if len(u) != self.rank or len(v) != self.rank:
             raise ValueError("vector length must equal lattice rank")
         g = self.gram
+        if self.rank == 2:                              # the package's hot case
+            (g00, g01), (_g10, g11) = g
+            un0, ud0 = _parts(u[0])
+            un1, ud1 = _parts(u[1])
+            vn0, vd0 = _parts(v[0])
+            vn1, vd1 = _parts(v[1])
+            return Fraction(
+                g00 * un0 * vn0 * ud1 * vd1
+                + g01 * (un0 * vn1 * ud1 * vd0 + un1 * vn0 * ud0 * vd1)
+                + g11 * un1 * vn1 * ud0 * vd0,
+                ud0 * ud1 * vd0 * vd1)
+        vparts = [None] * self.rank                     # v's parts are i-invariant
         num, den = 0, 1
         for i in range(self.rank):
             ui = u[i]
@@ -97,7 +115,10 @@ class NSLattice:
                 vj = v[j]
                 if not vj:
                     continue
-                vn, vd = _parts(vj)
+                vp = vparts[j]
+                if vp is None:
+                    vp = vparts[j] = _parts(vj)
+                vn, vd = vp
                 tn, td = un * gij * vn, ud * vd          # term = tn / td
                 c = gcd(den, td)
                 scale = td // c
