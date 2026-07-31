@@ -52,8 +52,13 @@ note() { violations="${violations}  ${1}
 "; }
 
 # True when the file's STAGED blob opens with a vault frontmatter block, i.e. the
-# obsidian-strip clean filter did not run.  Only `project:` / `type:` / `authorship:`
-# count -- a document with its own legitimate YAML frontmatter is left alone.
+# obsidian-strip clean filter did not run.  Only the stamper's own keys count --
+# `project:` / `type:` / `authorship:` / `status:` -- so a document with its own
+# legitimate YAML frontmatter (the docs' last_reviewed:/review_period_days: review
+# cadence) is left alone.  `status:` is redundant in practice: add_properties.py
+# writes `type:` unconditionally while `project:`/`status:` are conditional, so
+# every stamped block carries `type:` and is already caught.  It is listed for
+# parity with personal-website/.githooks/pre-commit, not to close a gap.
 has_vault_frontmatter() {
 	blob=$(git show ":$1" 2>/dev/null | head -60) || return 1
 	case "$blob" in
@@ -62,7 +67,7 @@ has_vault_frontmatter() {
 	esac
 	printf '%s\n' "$blob" |
 		sed -n '2,/^---[ 	]*$/p' |
-		grep -qE '^[ 	]*(project|type|authorship)[ 	]*:'
+		grep -qE '^[ 	]*(project|type|authorship|status)[ 	]*:'
 }
 
 # Every path in the index -- i.e. exactly the tree this commit will record.
