@@ -2329,14 +2329,28 @@ certificate is correct mathematics and the wrong optimization.
 the structure is not.** Profiling a rank-40 passing class showed the bottleneck is *not* the `O(r³)`
 candidate enumeration this section originally pointed at (~10 %) but the `DLP^{<r}` induction —
 `dlp_bundle` at **79 %**, and under it `Fraction` allocation inside `NSLattice.pairing` (3.9 M calls
-for one interval). Two changes followed, both verified bit-for-bit identical on 3481 exact sampled
-values plus a 1200-case randomized `pairing` differential: the per-surface constants `K`, `H`,
-`κ = −½⟨K,H⟩` are hoisted out of `dlp_bundle` / `hilbert_P` (they were recomputed every call), and
-`pairing` accumulates in integer `(num, den)` with one `gcd` per term and a single `Fraction`
-construction. Like-for-like on the identical 65-class rank-≤40 workload from cold: **229.3 s → 108 s,
-2.12×** (the suite: 393 s → 221 s). So the full-set figure becomes **≈8.8 days** — still infeasible,
-because this is a constant factor and the `r^3.47` exponent is unchanged. The verdict split, the
-diagonal contingency table, and every conclusion in this section stand; only the seconds move.
+for one interval). Three changes followed (`7af74d9`, `31013ca`, `5f4c1b1`), each verified
+**bit-for-bit identical** on 3481 exact sampled values, with the `pairing` rewrite additionally
+pinned by a seeded 800-case randomized differential against a naive reference and mutation-tested:
+
+* the per-surface constants `K`, `H`, `κ = −½⟨K,H⟩` are hoisted out of `dlp_bundle` / `hilbert_P`
+  into a cached `_dlp_geometry` (they were recomputed on all 1.36 M calls);
+* `NSLattice.pairing` accumulates in integer `(num, den)` with one `gcd` per term and a single
+  `Fraction` construction, replacing a chain of `Fraction` multiply-adds;
+* rank 2 — every Hirzebruch surface, hence the whole hot path — takes a closed-form branch, and the
+  general path stops recomputing `v`'s parts once per row.
+
+**Cumulative: 2.15×**, measured 2026-07-31 by an interleaved before/after replay of the identical
+65-class rank-≤40 census from cold, with the "before" side running in a detached `git worktree` at
+`14e6f2a` (verified to import its own pre-optimization library; the census script is byte-identical
+across the two commits). Pooled **916 s → 427 s**; per round 309→138, 329→155, 278→134 (2.24 / 2.12 /
+2.08×). Interleaving is not optional here: the *baseline* itself drifted **278–329 s for identical
+code** under concurrent load, an 18 % spread that swamps any single-sitting comparison — an earlier
+non-interleaved attempt produced 0.48×–1.43× nonsense.
+
+So the full-set figure becomes **≈8.7 days**. Still infeasible, because this is a constant factor and
+the `r^3.47` exponent is unchanged. The verdict split, the diagonal contingency table, and every
+conclusion in this section stand; only the seconds move.
 
 *Method:* the twist classes were re-derived by replaying the positive-mode walk of
 `scripts/e16_m1_orbit.py`, which exhausts at **28,993 collections** yielding **501 twist classes** of
