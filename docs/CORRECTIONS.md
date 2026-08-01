@@ -2310,13 +2310,17 @@ are the same obstruction expressed twice, which is why *no reordering of them ca
 character `ρ_gen` refutes is one the interval would also have refuted cheaply.
 
 **`v₁₀₇` is precisely where that correlation breaks.** It has `ρ_gen = 2` (§21) and an EMPTY interval
-(re-measured here at 34.0 s) — the one known off-diagonal entry, and it is itself one of the 501
+(re-measured here at 34.0 s) — the *smallest* off-diagonal entry, and it is itself one of the 501
 classes, at rank 107, just past where the budget stopped. The empirical law is therefore *not* a
 theorem, and `v₁₀₇` sits exactly at its divergence. That is a structural restatement of why this
 character is the hard case, and it makes the unmeasured 335 classes a search for further off-diagonal
 entries — additional `v₁₀₇`-like candidates — rather than a mere timing run. **No second off-diagonal
-class exists below rank 105**; beyond that the question is open, and the 18.7-day figure is what
-answering it exhaustively would cost.
+class exists below rank 105.**
+
+> **Superseded in part by §25.2.** An earlier revision of this paragraph called `v₁₀₇` "the ONE known
+> off-diagonal entry". That was true only of the then-measured range: the hunt those sentences called
+> for was run, and it found **two more**, at ranks 245 and 257. The "below rank 105" statement stands;
+> the uniqueness reading does not.
 
 **Consequence for E16-M3.** The certified-path search is not rescuable by a cheaper *pre-filter*: the
 cheap arms are exhausted, since both tested arms fire on the identical class set. The live options
@@ -2359,6 +2363,65 @@ then timed under `generic_prioritary_index` and `stability_interval` in rank ord
 wall budget; `ρ_gen` costs ~0.02 ms per class throughout, so every figure above attributes essentially
 all wall time to the interval. Classes beyond the measured range are covered by the fitted curve, not
 by measurement, and are labelled as such.
+
+### 25.2 `v₁₀₇` is not alone: two further off-diagonal characters, at ranks 245 and 257
+
+§25.1 posed the hunt and this executed it. **Result: `ρ_gen ≥ 2` together with an EMPTY stability
+interval — `v₁₀₇`'s signature — occurs at least twice more on `F₃`.**
+
+**Two structural facts collapsed the search before any interval was computed.**
+
+1. **Duality preserves both verdicts.** With `(r, c₁) ↦ (r, (r−a, r−b))`, every one of **101/101**
+   dual pairs among the 207 then-measured classes agrees on *both* `empty` and `ρ_gen`, with zero
+   disagreements — the executable form of §24's "up to duality". One representative per pair suffices.
+2. **`ρ_gen` is sharply bimodal on the 233-class hunt set:** 36 classes have `ρ_gen ∈ [2,8]`; the
+   other 197 sit at **52–150**. `v₁₀₇` has `ρ_gen = 2`, the minimum for "not dispatched" — i.e. barely
+   unobstructed — so the low-`ρ_gen` classes are those nearest the refutation boundary.
+
+Together: 233 classes → **18 dual-pair representatives**, one of which is `v₁₀₇` itself and therefore
+serves as a **positive control** (it must return EMPTY, or the harness cannot detect what it hunts).
+
+**The verified ledger.** Every row recomputed in a fresh process, independently of the hunt's own
+call; `Δ` checked against `(1 − 1/r²)/2`; emptiness re-derived through the `cor-highermus` criterion
+`hi(I_{π(v)}) ≤ 1` as well as read off the `F₃` interval.
+
+| | `v₁₀₇` (control) | new | new |
+|---|---|---|---|
+| character `(r, c₁)` | `(107,(76,25))` | `(245,(86,206))` | `(257,(81,212))` |
+| potentially exceptional `F₃` / `F₁` | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
+| `ρ_gen` | 2 | **3** | **2** |
+| `Δ` | `5724/11449` | `30012/60025` | `33024/66049` |
+| `π(c₁)` on `F₁` | `(51,25)` | `(−120,206)` | `(−131,212)` |
+| `I_{π(v)}` on `F₁` | `(15/43, 13/23)` | `(20/67, 25/47)` | `(10/77, 13/23)` |
+| `hi ≤ 1` | ✓ | ✓ | ✓ |
+| `I_v` on `F₃` | **EMPTY** | **EMPTY** | **EMPTY** |
+
+The control reproduces the pinned literature values exactly — `Δ = 5724/11449`, `π(c₁) = (51,25)`,
+`hi = 13/23` (§19, §24) — which is what licenses the other two columns. With duality these are **two
+new dual pairs**: `(245,(86,206))/(159,39)` and `(257,(81,212))/(176,45)`.
+
+Curiosity, unexplained and not pursued: `(257,(81,212))` has `hi = 13/23` on `F₁`, *identical* to
+`v₁₀₇`'s, hence the same transported `F₃` endpoint `−10/23`. Possibly a shared endpoint witness,
+possibly structural.
+
+**What this does and does not say.**
+
+* It does **not** contradict §24, which verified rank ≤ 130; these sit at rank 245 and 257. The
+  paper's own "`v₁₀₇` is the *first* potential counterexample" already implies others further out, so
+  this instantiates that wording rather than upsetting it. `v₁₀₇` remains the SMALLEST such character.
+* Each is a further candidate counterexample to the §11 conjecture on exactly `v₁₀₇`'s terms: if an
+  exceptional bundle of that character exists on `F₃`, it is nowhere `μ_H`-stable. Nothing here
+  constructs such a bundle or claims one exists — the E16 existence question is untouched.
+* **Scope, and it is a real limitation.** The `ρ_gen ≤ 8` cut is a **HEURISTIC with no theorem behind
+  it** — chosen because `v₁₀₇` satisfies it, and these were found *because* the search looked there.
+  Coverage is **15 of the 18** low-`ρ_gen` representatives (ranks 265, 271, 281 outstanding) and
+  **none** of the 197 high-`ρ_gen` classes. The claim earned is therefore "further off-diagonal
+  characters exist beyond rank 130", **not** "these are the only ones".
+* The other direction was swept cheaply and cleanly: `ρ_gen = 1 ⟹ EMPTY` now holds on **84 of the
+  145** refuted classes, ranks 2–169, with zero exceptions.
+
+*Sources:* arXiv:1907.06739 §11 (`cor-highermus`, the "first potential counterexample" statement);
+§19 (the interval), §21 (`ρ_gen`), §24 (the rank-130 sweep and its duality scope).
 
 ## 26. Adversarial E15/E16 audit ledger (2026-07-21)
 
