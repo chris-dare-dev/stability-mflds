@@ -2420,12 +2420,36 @@ possibly structural.
 
   The three closing classes were all nonempty: `(265,(101,231))` `ρ_gen = 3` (13653 s),
   `(271,(118,254))` `ρ_gen = 8` (13666 s), `(281,(89,233))` `ρ_gen = 3` (7815 s).
-* **The remaining limitation is the cut itself.** `ρ_gen ≤ 8` is a **HEURISTIC with no theorem behind
-  it** — chosen because `v₁₀₇` satisfies it, and these were found *because* the search looked there.
-  **None** of the 197 high-`ρ_gen` classes (`ρ_gen` 52–150) has been examined. The claim earned is
-  therefore "further off-diagonal characters exist beyond rank 130, and within `ρ_gen ≤ 8` there are
-  exactly these three", **not** "these are the only ones on `F₃`". Sampling the high-`ρ_gen` end is
-  the test of whether the bimodality reading is right — that is the open question this leaves.
+* **The `ρ_gen ≤ 8` cut turned out to be a stratum, not a guess.** It was adopted as a heuristic —
+  chosen only because `v₁₀₇` satisfies it. Scoping the follow-up revealed why it works. Across all
+  **501** twist classes of the positive-rank `F₃` orbit, `ρ_gen` takes exactly three forms:
+
+  | stratum | count | `ρ_gen` |
+  |---|---|---|
+  | `ρ_gen = ⌊r/2⌋` | 299 | 1–150 |
+  | `ρ_gen = 1` | 145 | 1 |
+  | neither | **58** | **2–8** |
+
+  (the single overlap is rank 2, where `⌊r/2⌋ = 1`). The first stratum is **one arithmetic family**:
+  `ρ_gen = ⌊r/2⌋` holds for all 299 of its members *exactly*, at even rank, with `c₁` of shape
+  `((r−2)/2, r−1)` or `((r+2)/2, 1)` — a single dual pair per rank, no rank carrying more than one.
+  **All three off-diagonal characters live in the 58-class "neither" stratum**, and so does every
+  low-`ρ_gen` class the hunt examined.
+
+* **That stratum is now fully enumerated up to duality.** 40 of the 58 were computed directly
+  (ranks 11–281); the other 18 are precisely the dual partners of those 40, and duality preserves
+  the verdict (101/101 above). So:
+
+  > Within the stratum that contains every known off-diagonal character, the enumeration is
+  > **complete**, and it contains **exactly three** EMPTY dual pairs: `v₁₀₇`, `(245,(86,206))`,
+  > `(257,(81,212))`.
+
+* **What is genuinely still open**, and it is narrower than "197 unexamined classes":
+  * the `⌊r/2⌋` family above rank 104. **102 of its members at ranks 4–104 are already measured and
+    every one is nonempty** (zero off-diagonal), so the unmeasured tail extends a family verified at
+    51 consecutive ranks — evidence, not proof, since nothing rules out its behaviour changing. A
+    stratified sample of that tail was launched and interrupted before any new class completed.
+  * the `ρ_gen = 1` stratum above rank 169 (84 of 145 measured, all EMPTY, zero exceptions).
 * The other direction was swept cheaply and cleanly: `ρ_gen = 1 ⟹ EMPTY` now holds on **84 of the
   145** refuted classes, ranks 2–169, with zero exceptions.
 
