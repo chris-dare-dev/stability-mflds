@@ -2412,11 +2412,20 @@ possibly structural.
 * Each is a further candidate counterexample to the §11 conjecture on exactly `v₁₀₇`'s terms: if an
   exceptional bundle of that character exists on `F₃`, it is nowhere `μ_H`-stable. Nothing here
   constructs such a bundle or claims one exists — the E16 existence question is untouched.
-* **Scope, and it is a real limitation.** The `ρ_gen ≤ 8` cut is a **HEURISTIC with no theorem behind
+* **Coverage of the low-`ρ_gen` set is now COMPLETE: 18/18 representatives, ranks 107–281, 16.3 h.**
+  So within that subset the enumeration is exhaustive, and the sharp statement is:
+
+  > Among the `ρ_gen ≤ 8` twist classes of the positive-rank `F₃` mutation orbit, there are **exactly
+  > three** off-diagonal dual pairs — `v₁₀₇` at rank 107, `(245,(86,206))`, and `(257,(81,212))`.
+
+  The three closing classes were all nonempty: `(265,(101,231))` `ρ_gen = 3` (13653 s),
+  `(271,(118,254))` `ρ_gen = 8` (13666 s), `(281,(89,233))` `ρ_gen = 3` (7815 s).
+* **The remaining limitation is the cut itself.** `ρ_gen ≤ 8` is a **HEURISTIC with no theorem behind
   it** — chosen because `v₁₀₇` satisfies it, and these were found *because* the search looked there.
-  Coverage is **15 of the 18** low-`ρ_gen` representatives (ranks 265, 271, 281 outstanding) and
-  **none** of the 197 high-`ρ_gen` classes. The claim earned is therefore "further off-diagonal
-  characters exist beyond rank 130", **not** "these are the only ones".
+  **None** of the 197 high-`ρ_gen` classes (`ρ_gen` 52–150) has been examined. The claim earned is
+  therefore "further off-diagonal characters exist beyond rank 130, and within `ρ_gen ≤ 8` there are
+  exactly these three", **not** "these are the only ones on `F₃`". Sampling the high-`ρ_gen` end is
+  the test of whether the bimodality reading is right — that is the open question this leaves.
 * The other direction was swept cheaply and cleanly: `ρ_gen = 1 ⟹ EMPTY` now holds on **84 of the
   145** refuted classes, ranks 2–169, with zero exceptions.
 
