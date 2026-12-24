@@ -184,5 +184,5 @@ empty — stat churn, not content. Clear it with `git add --renormalize .`.
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the workflow and the mathematical
 correctness standard, and [`SECURITY.md`](SECURITY.md) for vulnerability
-reporting. This is a solo, personal project (MIT-licensed) — **unrelated to any
+reporting. This is a solo, personal project (licensed under MITNC-1.1) — **unrelated to any
 employer or platform**.

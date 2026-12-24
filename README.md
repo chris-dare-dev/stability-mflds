@@ -142,5 +142,5 @@ and stay out of git; `.githooks/pre-commit` enforces that (`sh scripts/setup-clo
 
 ## License
 
-[MIT](LICENSE) © Chris Dare. A solo, personal research project — unrelated to any
+[MIT + No Capture License, MITNC-1.1](LICENSE) (source-available) © Chris Dare. A solo, personal research project — unrelated to any
 employer or platform.
