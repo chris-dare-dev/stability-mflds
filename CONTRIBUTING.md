@@ -346,4 +346,4 @@ Security vulnerabilities go through a separate private channel — see
 ## Contact
 
 For serious mathematical questions — corrections to the literature or edge cases
-not covered by existing tests — reach Chris Dare at **me@chrisdare.net**.
+not covered by existing tests — reach Chris Dare at **me@chrisdare.phd**.
