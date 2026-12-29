@@ -39,7 +39,7 @@ expose it before a fix exists.
   **Security → Advisories → Report a vulnerability** button on the repository.
   This keeps the report confidential and allows a fix to be drafted privately.
 - **Fallback — email.** If you cannot use GitHub's private reporting, email
-  **me@chrisdare.net** with the subject `[bridgeland-stability] Security`. PGP
+  **me@chrisdare.phd** with the subject `[bridgeland-stability] Security`. PGP
   is not required; please describe the issue and include a minimal reproducer if
   you can.
 
